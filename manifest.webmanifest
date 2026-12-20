@@ -1,0 +1,21 @@
+
+{
+  "name": "Preisrechner",
+  "short_name": "Preisrechner",
+  "description": "Ein einfacher Preisrechner mit Rechnungsverlauf",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1ebdd",
+  "theme_color": "#f1ebdd",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
