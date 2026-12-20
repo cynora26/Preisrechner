@@ -1,0 +1,463 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1ebdd">
+<meta name="description" content="Einfacher Preisrechner mit Rechnungsverlauf und Offline-Funktion.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>Preisrechner</title>
+<style>
+:root {
+  --cream:#f1ebdd;
+  --brown:#493a2b;
+  --green:#55734f;
+  --pale:#e2d8c6;
+  --text:#493a2b;
+  --muted:#786b59;
+  --border:#ded5c5;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  padding:16px;
+  padding-bottom:calc(24px + env(safe-area-inset-bottom));
+  background:var(--cream);
+  color:var(--text);
+  font-family:Arial, sans-serif;
+  max-width:650px;
+  margin-inline:auto;
+}
+main {display:flex;flex-direction:column;gap:14px}
+.panel {
+  background:#fffdf9;
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:14px;
+}
+.total-card {
+  background:var(--pale);
+  border-radius:16px;
+  padding:17px;
+}
+.small-label {
+  font-size:12px;
+  font-weight:bold;
+  letter-spacing:1px;
+  color:#786b59;
+}
+.total-top {font-size:32px;font-weight:bold;margin-top:5px}
+.total-bottom {
+  font-size:clamp(42px,11vw,60px);
+  font-weight:bold;
+  line-height:1.15;
+  letter-spacing:-1.5px;
+  overflow-wrap:anywhere;
+  margin-top:5px;
+}
+.muted {color:var(--muted);font-size:13px}
+h2 {font-size:17px;margin:0 0 10px}
+.prices {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+}
+button {
+  border:0;
+  font:inherit;
+  font-weight:bold;
+  cursor:pointer;
+  touch-action:manipulation;
+  border-radius:12px;
+  min-height:48px;
+}
+button:focus-visible,input:focus-visible {
+  outline:3px solid #a8b994;
+  outline-offset:2px;
+}
+.price {
+  background:var(--green);
+  color:white;
+  min-height:62px;
+  font-size:19px;
+}
+.price:active {background:#405b3b;transform:scale(.97)}
+input {
+  min-width:0;
+  width:100%;
+  border:1px solid #b6a78e;
+  border-radius:12px;
+  padding:12px;
+  background:var(--cream);
+  color:var(--brown);
+  font-size:23px;
+  font-weight:bold;
+  text-align:center;
+}
+.qty-row {display:flex;align-items:center;gap:10px}
+.soft {
+  background:var(--pale);
+  color:var(--brown);
+  padding:10px 17px;
+  font-size:21px;
+}
+.green {
+  background:var(--green);
+  color:white;
+  padding:15px;
+}
+.brown {
+  background:var(--brown);
+  color:white;
+  padding:14px;
+}
+button:disabled {opacity:.4;cursor:not-allowed}
+.line {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:11px 0;
+  border-bottom:1px solid var(--border);
+}
+.line button {min-height:36px}
+.summary {
+  background:var(--cream);
+  color:var(--brown);
+  border-radius:12px;
+  padding:15px;
+  margin-top:10px;
+}
+.actions {display:flex;flex-direction:column;gap:9px;margin-top:10px}
+.history-total {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding-top:14px;
+}
+.detail {
+  font-size:12px;
+  text-decoration:underline;
+  background:transparent;
+  color:var(--green);
+  min-height:30px;
+  padding:3px;
+}
+.status {font-size:12px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<main>
+
+<section class="total-card">
+  <div class="small-label">OFFENE RECHNUNG</div>
+  <div class="total-top" id="openTotal">0,00 €</div>
+  <div class="muted" id="openCount">0 Positionen</div>
+</section>
+
+<section class="panel">
+  <h2>Multiplikator (optional)</h2>
+  <p class="muted">Anzahl eingeben. Nach jedem Preis-Klick wird auf 1 zurückgesetzt.</p>
+  <div class="qty-row">
+    <button class="soft" id="minus" aria-label="Menge verringern">−</button>
+    <input id="qty" type="number" min="1" max="9999"
+      step="1" value="1" inputmode="numeric" aria-label="Multiplikator">
+    <button class="soft" id="plus" aria-label="Menge erhöhen">+</button>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Preis auswählen</h2>
+  <p class="muted">Ein Klick fügt den Preis direkt zur Rechnung hinzu.</p>
+  <div class="prices" id="prices"></div>
+</section>
+
+<section class="panel">
+  <h2>Aktuelle Rechnung</h2>
+  <p class="muted">Noch nicht gespeichert</p>
+  <div id="lines"></div>
+  <div class="summary">
+    <div class="small-label">GESAMTBETRAG</div>
+    <div class="total-bottom" id="invoiceTotal">0,00 €</div>
+  </div>
+  <div class="actions">
+    <button class="green" id="finish" disabled>✓ Rechnung abschließen</button>
+    <button class="brown" id="discard">🗑 Angefangene Rechnung löschen</button>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Abgeschlossene Rechnungen</h2>
+  <div class="muted" id="historyCount">0 Rechnungen</div>
+  <div id="history"></div>
+  <div class="history-total">
+    <strong>Tagessumme</strong>
+    <strong id="dayTotal">0,00 €</strong>
+  </div>
+  <button class="brown" id="clearHistory" style="width:100%;margin-top:14px">
+    Tagesverlauf komplett leeren
+  </button>
+</section>
+
+<div class="status" id="status" aria-live="polite">Bereit zum Rechnen.</div>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+const prices = [200,250,300,350,400,450,500,600,700,800,900,1000,1200,1500];
+const STORAGE = 'preisrechner-data-v1';
+const $ = id => document.getElementById(id);
+
+const today = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' +
+    String(d.getMonth()+1).padStart(2,'0') + '-' +
+    String(d.getDate()).padStart(2,'0');
+};
+
+const fmt = n => (n/100).toLocaleString('de-DE',{
+  minimumFractionDigits:2,
+  maximumFractionDigits:2
+}) + ' €';
+
+let date = today();
+let lines = [];
+let history = [];
+
+function sum(items) {
+  return items.reduce((s,x) => s + x.price*x.qty,0);
+}
+
+function setStatus(message) {
+  $('status').textContent = message;
+}
+
+function validLines(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.filter(x =>
+    x &&
+    Number.isSafeInteger(x.price) && x.price > 0 &&
+    Number.isSafeInteger(x.qty) && x.qty > 0 && x.qty <= 9999
+  );
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE,JSON.stringify({
+      date,lines,history
+    }));
+  } catch(e) {
+    setStatus('Speichern fehlgeschlagen. Gerätespeicher prüfen.');
+  }
+}
+
+function checkDay() {
+  if (today() !== date) {
+    date = today();
+    lines = [];
+    history = [];
+    save();
+  }
+}
+
+function load() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE) || 'null');
+    if (!data || data.date !== date) return;
+
+    lines = validLines(data.lines);
+
+    if (Array.isArray(data.history)) {
+      history = data.history.filter(h =>
+        h &&
+        Array.isArray(h.lines) &&
+        Number.isSafeInteger(h.total) &&
+        h.total >= 0
+      ).map(h => ({
+        time: String(h.time || ''),
+        lines: validLines(h.lines),
+        total: h.total
+      }));
+    }
+  } catch(e) {
+    lines = [];
+    history = [];
+  }
+}
+
+function getQty() {
+  const n = Number($('qty').value);
+  return Number.isInteger(n) && n >= 1 && n <= 9999 ? n : 1;
+}
+
+function resetQty() {
+  $('qty').value = '1';
+}
+
+function render() {
+  checkDay();
+
+  const current = sum(lines);
+  $('openTotal').textContent = fmt(current);
+  $('invoiceTotal').textContent = fmt(current);
+  $('openCount').textContent =
+    lines.reduce((s,x)=>s+x.qty,0) +
+    ' Stück · ' + lines.length + ' Positionen';
+
+  $('prices').innerHTML = prices.map(p =>
+    `<button class="price" data-price="${p}">${fmt(p)}</button>`
+  ).join('');
+
+  $('lines').innerHTML = lines.length
+    ? [...lines].reverse().map((x,i) => {
+        const index = lines.length-1-i;
+        return `<div class="line">
+          <div>
+            <strong>${fmt(x.price)} × ${x.qty}</strong>
+            <div class="muted">${fmt(x.price*x.qty)}</div>
+          </div>
+          <button class="soft" data-remove="${index}" aria-label="Position entfernen">✕</button>
+        </div>`;
+      }).join('')
+    : '<p class="muted" style="text-align:center;padding:15px">Noch keine Preise hinzugefügt.</p>';
+
+  $('finish').disabled = lines.length === 0;
+
+  $('historyCount').textContent = history.length + ' Rechnungen';
+  $('dayTotal').textContent = fmt(sum(history.flatMap(h=>h.lines)));
+
+  $('history').innerHTML = history.length
+    ? [...history].reverse().map((h,i) => {
+        const index = history.length-1-i;
+        return `<div class="line">
+          <div>
+            <strong>Rechnung ${index+1}</strong>
+            <div class="muted">${escapeHTML(h.time)} · ${h.lines.length} Positionen</div>
+            <button class="detail" data-detail="${index}">Details ansehen</button>
+          </div>
+          <strong>${fmt(h.total)}</strong>
+        </div>`;
+      }).join('')
+    : '<p class="muted" style="text-align:center;padding:12px">Noch keine abgeschlossenen Rechnungen.</p>';
+}
+
+function escapeHTML(s) {
+  return String(s).replace(/[&<>"']/g,c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;',
+    '"':'&quot;',"'":'&#39;'
+  })[c]);
+}
+
+// Preis antippen: direkt hinzufügen
+$('prices').addEventListener('click',e => {
+  const b = e.target.closest('[data-price]');
+  if (!b) return;
+
+  checkDay();
+  lines.push({price:Number(b.dataset.price),qty:getQty()});
+  resetQty();
+  save();
+  render();
+  setStatus('Preis hinzugefügt.');
+});
+
+// Multiplikator
+$('qty').addEventListener('change',() => {
+  $('qty').value = getQty();
+});
+$('minus').onclick = () => {
+  $('qty').value = Math.max(1,getQty()-1);
+};
+$('plus').onclick = () => {
+  $('qty').value = Math.min(9999,getQty()+1);
+};
+
+// Einzelne Position löschen
+$('lines').addEventListener('click',e => {
+  const b = e.target.closest('[data-remove]');
+  if (!b) return;
+  lines.splice(Number(b.dataset.remove),1);
+  save();
+  render();
+  setStatus('Position entfernt.');
+});
+
+// Angefangene Rechnung löschen
+$('discard').onclick = () => {
+  if (!lines.length) {
+    setStatus('Keine offene Rechnung vorhanden.');
+    return;
+  }
+
+  if (!confirm('Möchtest du die angefangene Rechnung wirklich vollständig löschen?')) return;
+
+  lines = [];
+  resetQty();
+  save();
+  render();
+  setStatus('Angefangene Rechnung gelöscht.');
+};
+
+// Rechnung abschließen
+$('finish').onclick = () => {
+  if (!lines.length) return;
+  checkDay();
+
+  history.push({
+    time:new Date().toLocaleTimeString('de-DE',{
+      hour:'2-digit',minute:'2-digit'
+    }),
+    lines:lines.map(x=>({...x})),
+    total:sum(lines)
+  });
+
+  lines = [];
+  resetQty();
+  save();
+  render();
+  setStatus('Rechnung abgeschlossen. Neue Rechnung bereit.');
+};
+
+// Rechnungsdetails ansehen
+$('history').addEventListener('click',e => {
+  const b = e.target.closest('[data-detail]');
+  if (!b) return;
+
+  const h = history[Number(b.dataset.detail)];
+  if (!h) return;
+
+  const details = h.lines.map(x =>
+    fmt(x.price)+' × '+x.qty+' = '+fmt(x.price*x.qty)
+  ).join('\n');
+
+  alert('Rechnung · '+h.time+'\n\n'+details+
+    '\n\nGesamt: '+fmt(h.total));
+});
+
+// Tagesverlauf löschen
+$('clearHistory').onclick = () => {
+  if (!history.length) {
+    setStatus('Der Verlauf ist bereits leer.');
+    return;
+  }
+
+  if (!confirm('Alle abgeschlossenen Rechnungen des Tages löschen? Die offene Rechnung bleibt erhalten.')) return;
+
+  history = [];
+  save();
+  render();
+  setStatus('Tagesverlauf gelöscht.');
+};
+
+load();
+render();
+save();
+
+})();
+</script>
+</body>
+</html>
